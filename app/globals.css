@@ -370,19 +370,6 @@
   }
 }
 
-/* ---------- Explore ---------- */
-
-/* The one dark surface on the site, so the works on the sphere glow. */
-.explore-stage {
-  background:
-    radial-gradient(
-      ellipse 55% 60% at 50% 50%,
-      rgb(255 255 255 / 0.06),
-      transparent 70%
-    ),
-    #0c0d0f;
-}
-
 /* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {

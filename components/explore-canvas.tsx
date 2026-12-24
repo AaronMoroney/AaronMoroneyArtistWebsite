@@ -10,32 +10,34 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react"
 import Image from "next/image"
-import Link from "next/link"
+import { useRouter } from "next/navigation"
 
-import { ArtworkDetails } from "@/components/artwork-details"
 import { artworkHref } from "@/components/artwork-origin"
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import type { Artwork } from "@/lib/content"
 import { cn } from "@/lib/utils"
 
-/* With only a handful of works the sphere looks sparse, so works repeat
+/* With only a handful of works the bloom looks sparse, so works repeat
    until there are at least this many cards. */
 const MIN_CARDS = 26
-const PANEL_WIDTH = 364
 const DRAG_THRESHOLD = 5
 const DRAG_SPEED = 0.006
-const IDLE_SPIN = 0.0016
+const IDLE_SPIN = 0.0014
 const MAX_PITCH = 1.45
-const MIN_ZOOM = 0.6
-const MAX_ZOOM = 1.4
-const WIDE_QUERY = "(min-width: 48rem)"
+
+/* The camera sits this many bloom radii from the centre. Below 1 it is
+   inside the bloom, among the works. */
+const START_DISTANCE = 3.4
+const MIN_DISTANCE = 0.35
+const MAX_DISTANCE = 6
+/* Lens strength: a card at the centre of the bloom is drawn at
+   FOCAL / distance times its base size. */
+const FOCAL = 3.4
+/* Cards closer to the camera than FADE start to fade, and are gone by NEAR. */
+const NEAR = 0.3
+const FADE = 0.75
+
+const ENTER_DISTANCE = 2.1
+const ENTER_DURATION = 700
 
 type Card = {
   key: string
@@ -79,10 +81,7 @@ const prefersReducedMotion = () =>
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 
 const chip =
-  "bg-(--glass-raised) px-3 py-1.5 font-mono text-[0.6875rem] tracking-[0.14em] uppercase backdrop-blur-md"
-
-const quietLink =
-  "font-mono text-xs underline-offset-4 outline-none hover:underline focus-visible:underline"
+  "bg-(--glass-raised) px-3 py-1.5 font-mono text-[0.6875rem] tracking-[0.14em] uppercase shadow-[0_0_0_1px_var(--hairline)] backdrop-blur-md"
 
 /* Spreads the cards evenly over a sphere (a Fibonacci lattice). */
 function buildCards(works: Artwork[]): Card[] {
@@ -121,64 +120,56 @@ function facing(card: Card, currentYaw: number) {
 }
 
 /*
- * The Explore sphere: every work hangs on a slowly turning globe. Drag (or
- * use the arrow keys) to spin it, scroll to move closer or further away.
+ * The Explore bloom: every work hangs on a slowly turning globe.
  *
- * Hovering a card lifts it. Clicking turns the globe until that work faces
- * you and opens its details beside it. On a touch screen, or a narrow
- * window, the details open in a sheet from the bottom instead.
+ * Drag or swipe (or use the arrow keys) to turn it. Scroll, or pinch on a
+ * touch screen or trackpad, to move the camera in and out along the Z axis,
+ * right through the works. Clicking or tapping a work flies into it and
+ * opens its page.
  */
 export function ExploreCanvas({ works }: { works: Artwork[] }) {
+  const router = useRouter()
   const [cards] = useState(() => buildCards(works))
 
   const stageRef = useRef<HTMLDivElement>(null)
-  const sphereRef = useRef<HTMLDivElement>(null)
+  const bloomRef = useRef<HTMLDivElement>(null)
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([])
   const shadeRefs = useRef<(HTMLSpanElement | null)[]>([])
 
   const yaw = useRef(0.4)
   const pitch = useRef(-0.18)
   const velocity = useRef({ yaw: 0, pitch: 0 })
-  const zoom = useRef(1)
-  const shift = useRef(0)
+  const distance = useRef(START_DISTANCE)
+  const targetDistance = useRef(START_DISTANCE)
   const intro = useRef(0)
   const glide = useRef<Glide | null>(null)
   const drag = useRef<Drag | null>(null)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ gap: number; distance: number } | null>(null)
   const hovering = useRef(false)
+  const entering = useRef(false)
   const ignoreClick = useRef(false)
-  const pointerType = useRef("mouse")
   const frame = useRef(0)
+  const enterTimer = useRef(0)
   const hasMounted = useRef(false)
 
-  const [active, setActive] = useState<string | null>(null)
-  /* What the panel shows. Kept after closing so the panel can fade out
-     with its content still in it. */
-  const [shown, setShown] = useState<string | null>(null)
+  const [entered, setEntered] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<{ slug: string; open: boolean } | null>(
-    null
-  )
   const [dragging, setDragging] = useState(false)
-
-  const activeCard = cards.find((card) => card.key === active)
-  const activeRef = useRef(activeCard)
-  useEffect(() => {
-    activeRef.current = activeCard
-  }, [activeCard])
 
   /* ---------- Drawing ---------- */
 
   const render = useCallback(() => {
-    const sphere = sphereRef.current
-    if (!sphere) return
+    const bloom = bloomRef.current
+    if (!bloom) return
 
-    const width = sphere.clientWidth
-    const height = sphere.clientHeight
-    const radius = Math.min(width, height) * 0.34 * zoom.current
-    const spread = radius * easeOut(intro.current)
-    const distance = radius * 3.2
-    const base = Math.min(width, height) * 0.17 * Math.sqrt(zoom.current)
-    const centreX = width / 2 - shift.current
+    const width = bloom.clientWidth
+    const height = bloom.clientHeight
+    const short = Math.min(width, height)
+    const radius = short * 0.36 * easeOut(intro.current)
+    const base = short * 0.1
+    const camera = distance.current
+    const centreX = width / 2
     const centreY = height / 2
 
     const cosYaw = Math.cos(yaw.current)
@@ -195,19 +186,32 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
       const y2 = card.y * cosPitch - z1 * sinPitch
       const z2 = card.y * sinPitch + z1 * cosPitch
 
-      /* depth runs from 0 at the back of the sphere to 1 at the front. */
-      const depth = (z2 + 1) / 2
-      const perspective = distance / (distance - z2 * spread)
-      const left = centreX + x1 * spread * perspective
-      const top = centreY + y2 * spread * perspective
+      /* How far the card is in front of the camera, in bloom radii. */
+      const ahead = camera - z2
+      const near = clamp((ahead - NEAR) / (FADE - NEAR), 0, 1)
+      if (near === 0) {
+        element.style.visibility = "hidden"
+        return
+      }
 
-      element.style.width = `${base * card.size}px`
-      element.style.transform = `translate3d(${left}px, ${top}px, 0) translate(-50%, -50%) scale(${perspective})`
-      element.style.zIndex = String(Math.round(depth * 1000))
-      element.style.opacity = String(clamp(intro.current * 2, 0, 1))
+      const scale = FOCAL / ahead
+      const left = centreX + x1 * radius * scale
+      const top = centreY + y2 * radius * scale
 
+      element.style.visibility = "visible"
+      element.style.pointerEvents = near < 0.5 ? "none" : ""
+      /* Sized rather than scaled, so works stay sharp up close. */
+      element.style.width = `${base * card.size * scale}px`
+      element.style.transform = `translate3d(${left}px, ${top}px, 0) translate(-50%, -50%)`
+      element.style.zIndex = String(Math.round(10000 - ahead * 1000))
+      element.style.opacity = String(clamp(intro.current * 2, 0, 1) * near)
+
+      /* Works further from the camera recede into the white. */
       const shade = shadeRefs.current[index]
-      if (shade) shade.style.opacity = String((1 - depth) * 0.72)
+      if (shade) {
+        const nearest = Math.max(camera - 1, FADE)
+        shade.style.opacity = String(clamp((ahead - nearest) / 2, 0, 1) * 0.7)
+      }
     })
   }, [cards])
 
@@ -219,12 +223,8 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
         intro.current = reduced ? 1 : Math.min(1, intro.current + 1 / 70)
       }
 
-      const wide =
-        window.matchMedia(WIDE_QUERY).matches &&
-        pointerType.current === "mouse"
-      const targetShift =
-        activeRef.current && wide ? (PANEL_WIDTH + 32) / 2 : 0
-      shift.current += (targetShift - shift.current) * (reduced ? 1 : 0.12)
+      distance.current +=
+        (targetDistance.current - distance.current) * (reduced ? 1 : 0.14)
 
       const move = glide.current
       if (move) {
@@ -244,7 +244,8 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
         if (Math.abs(v.yaw) < 0.0002) v.yaw = 0
         if (Math.abs(v.pitch) < 0.0002) v.pitch = 0
 
-        const resting = !activeRef.current && !hovering.current && !reduced
+        const resting =
+          !entering.current && !hovering.current && !pinch.current && !reduced
         if (resting && v.yaw === 0) yaw.current += IDLE_SPIN
       }
 
@@ -253,7 +254,7 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
     [render]
   )
 
-  const turnTo = useCallback((card: Card, duration = 900) => {
+  const turnTo = useCallback((card: Card, duration: number) => {
     const target = facing(card, yaw.current)
     velocity.current = { yaw: 0, pitch: 0 }
     glide.current = {
@@ -265,6 +266,14 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
       duration,
     }
   }, [])
+
+  const zoomBy = (factor: number) => {
+    targetDistance.current = clamp(
+      targetDistance.current * factor,
+      MIN_DISTANCE,
+      MAX_DISTANCE
+    )
+  }
 
   useEffect(() => {
     const stage = stageRef.current
@@ -286,21 +295,25 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
       window.history.replaceState(null, "", window.location.pathname)
     }
     /* Next keeps this page alive while other pages are open and runs this
-       again on return. Only the first visit plays the opening. */
+       again on return. Only the first visit plays the opening, and a
+       return pulls the camera back out of the work it flew into. */
     if (hasMounted.current) intro.current = 1
     hasMounted.current = true
+    entering.current = false
+    targetDistance.current = START_DISTANCE
 
-    /* Non-passive, so scrolling zooms instead of bouncing the page.
-       Pinch-zoom (ctrl + wheel) is left to the browser. */
+    /* Scrolling moves the camera along the Z axis. A trackpad pinch
+       arrives as ctrl + wheel, and zooms the same way rather than zooming
+       the page. */
     const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey) return
-      if ((event.target as HTMLElement).closest("[data-card-panel]")) return
       event.preventDefault()
+      if (entering.current) return
       const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
-      zoom.current = clamp(
-        zoom.current * Math.exp(-event.deltaY * scale * 0.0012),
-        MIN_ZOOM,
-        MAX_ZOOM
+      const speed = event.ctrlKey ? 0.01 : 0.0006
+      targetDistance.current = clamp(
+        targetDistance.current * Math.exp(event.deltaY * scale * speed),
+        MIN_DISTANCE,
+        MAX_DISTANCE
       )
     }
 
@@ -315,58 +328,74 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
     return () => {
       stage.removeEventListener("wheel", onWheel)
       cancelAnimationFrame(frame.current)
+      window.clearTimeout(enterTimer.current)
     }
   }, [cards, step])
 
-  /* ---------- Opening and closing a work ---------- */
-
-  const closeActive = useCallback(() => setActive(null), [])
-
-  /* Leaving the page hides it rather than discarding it, so an open panel
-     or sheet would still be open on return. Close them on the way out. */
+  /* Leaving the page hides it rather than discarding it. Reset what the
+     visit changed, so the bloom is whole again on return. */
   useLayoutEffect(() => {
+    const active = pointers.current
     return () => {
-      setActive(null)
-      setSheet(null)
+      setEntered(null)
+      setHovered(null)
+      setDragging(false)
       hovering.current = false
+      drag.current = null
+      pinch.current = null
+      active.clear()
     }
   }, [])
 
-  useEffect(() => {
-    if (!active) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(null)
-    }
-    document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
-  }, [active])
+  /* ---------- Entering a work ---------- */
 
-  const onCardClick = (card: Card) => {
-    if (ignoreClick.current) return
-    turnTo(card)
+  const enter = (card: Card) => {
+    if (ignoreClick.current || entering.current) return
+    const href = artworkHref(card.work.slug, true)
 
-    const touch = pointerType.current !== "mouse"
-    if (touch || !window.matchMedia(WIDE_QUERY).matches) {
-      setActive(null)
-      setSheet({ slug: card.work.slug, open: true })
+    if (prefersReducedMotion()) {
+      router.push(href)
       return
     }
-    setShown(card.key)
-    setActive((current) => (current === card.key ? null : card.key))
+
+    router.prefetch(href)
+    entering.current = true
+    setEntered(card.key)
+    turnTo(card, ENTER_DURATION)
+    targetDistance.current = ENTER_DISTANCE
+    enterTimer.current = window.setTimeout(
+      () => router.push(href),
+      ENTER_DURATION
+    )
   }
 
-  const onCardFocus = (card: Card, button: HTMLElement) => {
-    if (!button.matches(":focus-visible")) return
-    turnTo(card, 600)
-  }
+  /* ---------- Dragging and pinching ---------- */
 
-  /* ---------- Dragging ---------- */
+  const pinchGap = () => {
+    const [a, b] = [...pointers.current.values()]
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    pointerType.current = event.pointerType
     ignoreClick.current = false
     if (event.pointerType === "mouse" && event.button !== 0) return
-    if ((event.target as HTMLElement).closest("[data-card-panel]")) return
+    if (entering.current) return
+
+    pointers.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    })
+
+    if (pointers.current.size === 2) {
+      /* A second finger turns the drag into a pinch. */
+      drag.current = null
+      ignoreClick.current = true
+      glide.current = null
+      velocity.current = { yaw: 0, pitch: 0 }
+      pinch.current = { gap: pinchGap(), distance: targetDistance.current }
+      return
+    }
+    if (pointers.current.size > 2) return
 
     drag.current = {
       pointerId: event.pointerId,
@@ -380,15 +409,33 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointers.current.has(event.pointerId)) {
+      pointers.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      })
+    }
+
+    if (pinch.current && pointers.current.size === 2) {
+      const gap = Math.max(1, pinchGap())
+      /* Fingers apart moves the camera in. */
+      targetDistance.current = clamp(
+        pinch.current.distance * (pinch.current.gap / gap),
+        MIN_DISTANCE,
+        MAX_DISTANCE
+      )
+      return
+    }
+
     const current = drag.current
     if (!current || current.pointerId !== event.pointerId) return
 
     if (!current.moved) {
-      const distance = Math.hypot(
+      const moved = Math.hypot(
         event.clientX - current.startX,
         event.clientY - current.startY
       )
-      if (distance < DRAG_THRESHOLD) return
+      if (moved < DRAG_THRESHOLD) return
       current.moved = true
       ignoreClick.current = true
       glide.current = null
@@ -398,18 +445,15 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
 
     const deltaX = event.clientX - current.lastX
     const deltaY = event.clientY - current.lastY
-    const elapsed = Math.max(1, event.timeStamp - current.lastTime)
-    const frames = elapsed / 16
+    const frames = Math.max(1, event.timeStamp - current.lastTime) / 16
+    /* Turn more gently when the camera is close in. */
+    const speed = DRAG_SPEED * clamp(distance.current / START_DISTANCE, 0.35, 1)
 
-    yaw.current += deltaX * DRAG_SPEED
-    pitch.current = clamp(
-      pitch.current - deltaY * DRAG_SPEED,
-      -MAX_PITCH,
-      MAX_PITCH
-    )
+    yaw.current += deltaX * speed
+    pitch.current = clamp(pitch.current - deltaY * speed, -MAX_PITCH, MAX_PITCH)
     velocity.current = {
-      yaw: (deltaX * DRAG_SPEED) / frames,
-      pitch: (-deltaY * DRAG_SPEED) / frames,
+      yaw: (deltaX * speed) / frames,
+      pitch: (-deltaY * speed) / frames,
     }
 
     current.lastX = event.clientX
@@ -418,13 +462,19 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
   }
 
   const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(event.pointerId)
+    if (pinch.current) {
+      if (pointers.current.size < 2) pinch.current = null
+      return
+    }
+
     const current = drag.current
     if (!current || current.pointerId !== event.pointerId) return
     drag.current = null
     if (!current.moved) return
     setDragging(false)
 
-    /* Let the globe coast, unless the pointer had already paused or the
+    /* Let the bloom coast, unless the pointer had already paused or the
        visitor has asked for reduced motion. */
     const paused = event.timeStamp - current.lastTime > 90
     if (paused || prefersReducedMotion()) {
@@ -432,22 +482,23 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
     }
   }
 
-  const onBackgroundClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (ignoreClick.current) return
-    const target = event.target as HTMLElement
-    if (target.closest("[data-card]") || target.closest("[data-card-panel]")) {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (entering.current) return
+    if (event.key === "+" || event.key === "=") {
+      zoomBy(0.8)
       return
     }
-    closeActive()
-  }
+    if (event.key === "-" || event.key === "_") {
+      zoomBy(1.25)
+      return
+    }
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const step = event.shiftKey ? 0.6 : 0.25
+    const turn = event.shiftKey ? 0.6 : 0.25
     const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, step],
-      ArrowDown: [0, -step],
+      ArrowLeft: [-turn, 0],
+      ArrowRight: [turn, 0],
+      ArrowUp: [0, turn],
+      ArrowDown: [0, -turn],
     }
     const move = moves[event.key]
     if (!move) return
@@ -467,8 +518,8 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
   }
 
   const resetView = () => {
-    closeActive()
-    zoom.current = 1
+    if (entering.current) return
+    targetDistance.current = START_DISTANCE
     velocity.current = { yaw: 0, pitch: 0 }
     glide.current = {
       fromYaw: yaw.current,
@@ -480,32 +531,25 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
     }
   }
 
-  const sheetWork = sheet
-    ? works.find((work) => work.slug === sheet.slug)
-    : undefined
-  const panelWork = cards.find((card) => card.key === shown)?.work
-
   return (
     <div
       ref={stageRef}
       role="application"
-      aria-label="Explore sphere. Drag or use the arrow keys to turn it, scroll to zoom."
+      aria-label="Explore bloom. Drag or use the arrow keys to turn it, scroll or pinch to zoom, and choose a work to open it."
       className={cn(
-        "explore-stage relative isolate mt-(--bar) h-[calc(100dvh-var(--bar))] touch-none overflow-hidden overscroll-none select-none",
+        "relative isolate mt-(--bar) h-[calc(100dvh-var(--bar))] touch-none overflow-hidden overscroll-none bg-background select-none",
         dragging ? "cursor-grabbing" : "cursor-grab"
       )}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
-      onClick={onBackgroundClick}
       onKeyDown={onKeyDown}
     >
-      <div ref={sphereRef} className="absolute inset-0 md:left-(--rail)">
+      <div ref={bloomRef} className="absolute inset-0 md:left-(--rail)">
         {cards.map((card, index) => {
-          const isActive = active === card.key
+          const isEntered = entered === card.key
           const isHovered = hovered === card.key
-          const dimmed = active !== null && !isActive
 
           return (
             <button
@@ -514,15 +558,16 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
                 cardRefs.current[index] = element
               }}
               type="button"
-              data-card
               tabIndex={card.primary ? 0 : -1}
               aria-hidden={card.primary ? undefined : true}
-              aria-expanded={card.primary ? isActive : undefined}
-              aria-controls={card.primary ? "explore-panel" : undefined}
-              aria-label={card.primary ? card.work.title : undefined}
-              className="group absolute top-0 left-0 block cursor-pointer text-left opacity-0 outline-none will-change-transform"
-              onClick={() => onCardClick(card)}
-              onFocus={(event) => onCardFocus(card, event.currentTarget)}
+              aria-label={card.primary ? `Open ${card.work.title}` : undefined}
+              className="group invisible absolute top-0 left-0 block cursor-pointer opacity-0 outline-none"
+              onClick={() => enter(card)}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(":focus-visible")) {
+                  turnTo(card, 600)
+                }
+              }}
               onPointerEnter={(event) => {
                 if (event.pointerType !== "mouse" || drag.current?.moved) return
                 hovering.current = true
@@ -535,11 +580,10 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
             >
               <span
                 className={cn(
-                  "relative block bg-[#f7f6f3] p-[5%] pb-[16%] shadow-[0_24px_60px_-20px_rgb(0_0_0/0.7)] transition-[scale,box-shadow] duration-500 ease-settle group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-white",
+                  "relative block shadow-[0_18px_40px_-20px_rgb(26_27_31/0.45)] transition-[scale,opacity,box-shadow] duration-500 ease-settle group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-foreground",
                   isHovered &&
-                    "scale-[1.06] shadow-[0_40px_90px_-24px_rgb(0_0_0/0.85)]",
-                  isActive &&
-                    "scale-[1.2] shadow-[0_40px_90px_-24px_rgb(0_0_0/0.85)]"
+                    "scale-[1.06] shadow-[0_30px_60px_-24px_rgb(26_27_31/0.55)]",
+                  entered && !isEntered && "opacity-0"
                 )}
               >
                 <Image
@@ -547,33 +591,18 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
                   alt=""
                   width={card.work.image.width}
                   height={card.work.image.height}
-                  sizes="(min-width: 1280px) 340px, (min-width: 768px) 260px, 200px"
+                  sizes="(min-width: 768px) 720px, 480px"
                   placeholder={card.work.image.blurDataURL ? "blur" : "empty"}
                   blurDataURL={card.work.image.blurDataURL}
                   draggable={false}
                   className="block h-auto w-full bg-muted"
                 />
-                <span className="absolute inset-x-[5%] bottom-0 flex h-[16%] items-center justify-between gap-2 overflow-hidden font-mono text-[0.5rem] tracking-[0.14em] text-foreground uppercase md:text-[0.5625rem]">
-                  <span className="truncate">{card.work.title}</span>
-                  {card.work.year && (
-                    <span className="shrink-0 text-muted-foreground">
-                      {card.work.year}
-                    </span>
-                  )}
-                </span>
                 <span
                   ref={(element) => {
                     shadeRefs.current[index] = element
                   }}
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 bg-[#0c0d0f]"
-                />
-                <span
-                  aria-hidden
-                  className={cn(
-                    "pointer-events-none absolute inset-0 bg-[#0c0d0f] transition-opacity duration-500 ease-settle",
-                    dimmed ? "opacity-60" : "opacity-0"
-                  )}
+                  className="pointer-events-none absolute inset-0 bg-background"
                 />
               </span>
             </button>
@@ -581,65 +610,12 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
         })}
       </div>
 
-      {/* The details panel on wide screens. */}
-      <div
-        id="explore-panel"
-        inert={!activeCard}
-        className={cn(
-          "absolute top-1/2 right-6 z-[2000] w-[364px] -translate-y-1/2 cursor-auto transition-[opacity,translate] duration-500 ease-settle select-text md:right-8",
-          activeCard
-            ? "translate-x-0 opacity-100"
-            : "pointer-events-none translate-x-8 opacity-0"
-        )}
-      >
-        {panelWork && (
-          <div
-            data-card-panel
-            className="max-h-[min(34rem,calc(100dvh-8rem))] overflow-y-auto rounded-[0.75rem] bg-(--glass-raised) p-6 shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_30px_70px_-24px_rgb(0_0_0/0.6)] backdrop-blur-2xl backdrop-saturate-150"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                {panelWork.type && (
-                  <p className="eyebrow text-muted-foreground">
-                    {panelWork.type}
-                  </p>
-                )}
-                <h2 className="text-xl leading-snug text-balance">
-                  {panelWork.title}
-                </h2>
-                {panelWork.year && (
-                  <p className="mt-1 font-mono text-xs text-muted-foreground">
-                    {panelWork.year}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={closeActive}
-                className={cn(quietLink, "shrink-0 cursor-pointer pt-1")}
-              >
-                Close
-              </button>
-            </div>
-
-            <ArtworkDetails work={panelWork} className="mt-5" />
-
-            <Link
-              href={artworkHref(panelWork.slug, true)}
-              className={cn(quietLink, "mt-6 inline-block")}
-            >
-              View work →
-            </Link>
-          </div>
-        )}
-      </div>
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2000] pl-(--rail)">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[20000] pl-(--rail)">
         <div className="flex items-end justify-between gap-4 px-5 pb-5 md:px-8">
           <p className={chip}>
-            <span className="md:hidden">Drag to turn · Tap a work</span>
+            <span className="md:hidden">Swipe · Pinch to zoom · Tap a work</span>
             <span className="hidden md:inline">
-              Drag to turn · Scroll to zoom · Click a work
+              Drag to turn · Scroll to zoom · Click a work to enter
             </span>
           </p>
           <button
@@ -654,67 +630,6 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
           </button>
         </div>
       </div>
-
-      <Sheet
-        open={sheet?.open ?? false}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setSheet((value) => value && { ...value, open: false })
-        }}
-      >
-        <SheetContent
-          side="bottom"
-          showCloseButton={false}
-          className="max-h-[88dvh] cursor-auto gap-0 overflow-y-auto rounded-t-[0.75rem] select-text"
-        >
-          {sheetWork && (
-            <>
-              {/* The whole image is shown, never cropped, and the top
-                  padding keeps the Close button off it. */}
-              <div className="flex justify-center bg-muted px-5 pt-13 pb-6">
-                <Image
-                  key={sheetWork.slug}
-                  src={sheetWork.image.src}
-                  alt=""
-                  width={sheetWork.image.width}
-                  height={sheetWork.image.height}
-                  sizes="(min-width: 768px) 480px, 75vw"
-                  placeholder={sheetWork.image.blurDataURL ? "blur" : "empty"}
-                  blurDataURL={sheetWork.image.blurDataURL}
-                  draggable={false}
-                  className="h-auto max-h-[38dvh] w-auto max-w-full"
-                />
-              </div>
-              <SheetClose
-                className={cn(
-                  chip,
-                  "absolute top-3 right-3 cursor-pointer outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background"
-                )}
-              >
-                Close
-              </SheetClose>
-
-              <SheetHeader className="px-5 pt-5">
-                <SheetTitle className="text-xl font-normal">
-                  {sheetWork.title}
-                </SheetTitle>
-                <SheetDescription className="font-mono text-xs">
-                  {[sheetWork.type, sheetWork.year].filter(Boolean).join(" · ") ||
-                    "Artwork details"}
-                </SheetDescription>
-              </SheetHeader>
-              <div className="px-5 pt-2 pb-8">
-                <ArtworkDetails work={sheetWork} />
-                <Link
-                  href={artworkHref(sheetWork.slug, true)}
-                  className={cn(quietLink, "mt-6 inline-block")}
-                >
-                  View work →
-                </Link>
-              </div>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
     </div>
   )
 }
