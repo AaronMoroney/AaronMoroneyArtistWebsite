@@ -6,10 +6,10 @@ import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 
 /*
- * Remembers that an artwork page was reached from the Explore wall.
+ * Remembers that an artwork page was reached from the Explore bloom.
  *
- * Links from the wall add ?from=explore. While that is present, the artwork
- * page offers a way back to the wall (landing on the same work) instead of
+ * Links from the bloom add ?from=explore. While that is present, the artwork
+ * page offers a way back to the bloom (landing on the same work) instead of
  * the list, and the previous / next links keep the marker.
  */
 
@@ -40,7 +40,7 @@ export function BackLink({
         variant="outline"
         className="h-10 px-4 font-mono text-xs"
       >
-        <Link href={`/explore?work=${slug}`}>← Back to Explore</Link>
+        <Link href={`/explore?work=${slug}`}>← Back to the bloom</Link>
       </Button>
     )
   }

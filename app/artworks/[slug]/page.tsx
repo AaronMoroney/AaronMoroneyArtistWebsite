@@ -11,6 +11,7 @@ import {
   SiblingLinks,
   SiblingLinksForOrigin,
 } from "@/components/artwork-origin"
+import { BloomControls } from "@/components/bloom-controls"
 import { PageShell } from "@/components/page-shell"
 import { PageTransition } from "@/components/page-transition"
 import { Button } from "@/components/ui/button"
@@ -109,6 +110,18 @@ export default async function ArtworkPage({
             )}
           </div>
         </div>
+
+        {works.length > 1 && (
+          <Suspense>
+            <BloomControls
+              slug={work.slug}
+              previous={previous}
+              next={next}
+              position={index + 1}
+              total={works.length}
+            />
+          </Suspense>
+        )}
       </PageShell>
     </PageTransition>
   )
