@@ -80,9 +80,6 @@ const prefersReducedMotion = () =>
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 
-const chip =
-  "bg-(--glass-raised) px-3 py-1.5 font-mono text-[0.6875rem] tracking-[0.14em] uppercase shadow-[0_0_0_1px_var(--hairline)] backdrop-blur-md"
-
 /* Spreads the cards evenly over a sphere (a Fibonacci lattice). */
 function buildCards(works: Artwork[]): Card[] {
   if (works.length === 0) return []
@@ -537,7 +534,7 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
       role="application"
       aria-label="Explore bloom. Drag or use the arrow keys to turn it, scroll or pinch to zoom, and choose a work to open it."
       className={cn(
-        "relative isolate mt-(--bar) h-[calc(100dvh-var(--bar))] touch-none overflow-hidden overscroll-none bg-background select-none",
+        "relative isolate mt-(--bar) h-[calc(100dvh-var(--bar))] touch-none overflow-hidden overscroll-none select-none dot-grid",
         dragging ? "cursor-grabbing" : "cursor-grab"
       )}
       onPointerDown={onPointerDown}
@@ -615,10 +612,7 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
           <button
             type="button"
             onClick={resetView}
-            className={cn(
-              chip,
-              "pointer-events-auto cursor-pointer outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background"
-            )}
+            className="info-chip pointer-events-auto cursor-pointer outline-none hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background"
           >
             Reset view
           </button>

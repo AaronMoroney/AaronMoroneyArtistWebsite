@@ -5,12 +5,12 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import { artworkHref } from "@/components/artwork-origin"
-import { cn } from "@/lib/utils"
 
 type Sibling = { slug: string; title: string }
 
+/* The page behind is plain white, so these chips carry a hairline edge. */
 const control =
-  "flex h-12 cursor-pointer items-center gap-2 px-4 font-mono text-xs tracking-[0.14em] uppercase outline-none transition-colors hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background"
+  "info-chip pointer-events-auto cursor-pointer shadow-[0_0_0_1px_var(--hairline)] outline-none transition-colors hover:bg-foreground hover:text-background focus-visible:bg-foreground focus-visible:text-background"
 
 const SWIPE_DISTANCE = 60
 
@@ -103,39 +103,36 @@ export function BloomControls({
       <div aria-hidden className="h-20" />
       <nav
         aria-label="Explore"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 md:left-(--rail)"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 md:left-(--rail)"
       >
-        <div
-          className={cn(
-            "pointer-events-auto flex items-stretch divide-x divide-(--hairline) overflow-hidden rounded-[0.75rem] bg-(--glass-raised)",
-            "shadow-[0_0_0_1px_var(--hairline),0_24px_50px_-24px_rgb(26_27_31/0.4)] backdrop-blur-2xl backdrop-saturate-150"
-          )}
-        >
+        <div className="flex items-end justify-between gap-2 px-5 pb-5 md:px-8">
           <Link href={bloomHref} className={control}>
             <span aria-hidden>←</span> Bloom
           </Link>
-          <Link
-            href={previousHref}
-            aria-label={`Previous work: ${previous.title}`}
-            className={control}
-          >
-            <span aria-hidden>‹</span>
-            <span className="hidden sm:inline">Prev</span>
-          </Link>
-          <span className="flex items-center px-3 font-mono text-xs tracking-[0.14em] text-muted-foreground tabular-nums">
-            {count(position)} / {count(total)}
-          </span>
-          <Link
-            href={nextHref}
-            aria-label={`Next work: ${next.title}`}
-            className={cn(control, "gap-3")}
-          >
-            <span className="hidden max-w-[12rem] truncate sm:inline">
-              {next.title}
+          <div className="flex items-end gap-2">
+            <Link
+              href={previousHref}
+              aria-label={`Previous work: ${previous.title}`}
+              className={control}
+            >
+              <span aria-hidden>‹</span>
+              <span className="hidden sm:inline">Prev</span>
+            </Link>
+            <span className="info-chip pointer-events-auto text-muted-foreground tabular-nums shadow-[0_0_0_1px_var(--hairline)]">
+              {count(position)} / {count(total)}
             </span>
-            <span className="sm:hidden">Next</span>
-            <span aria-hidden>›</span>
-          </Link>
+            <Link
+              href={nextHref}
+              aria-label={`Next work: ${next.title}`}
+              className={control}
+            >
+              <span className="hidden max-w-[12rem] truncate sm:inline">
+                {next.title}
+              </span>
+              <span className="sm:hidden">Next</span>
+              <span aria-hidden>›</span>
+            </Link>
+          </div>
         </div>
       </nav>
     </>
