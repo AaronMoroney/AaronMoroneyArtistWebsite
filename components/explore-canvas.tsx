@@ -611,13 +611,7 @@ export function ExploreCanvas({ works }: { works: Artwork[] }) {
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[20000] pl-(--rail)">
-        <div className="flex items-end justify-between gap-4 px-5 pb-5 md:px-8">
-          <p className={chip}>
-            <span className="md:hidden">Swipe · Pinch to zoom · Tap a work</span>
-            <span className="hidden md:inline">
-              Drag to turn · Scroll to zoom · Click a work to enter
-            </span>
-          </p>
+        <div className="flex items-end justify-end gap-4 px-5 pb-5 md:px-8">
           <button
             type="button"
             onClick={resetView}

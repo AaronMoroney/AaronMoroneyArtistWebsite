@@ -58,9 +58,9 @@ export default async function ArtworkPage({
         {/* On a phone the way back comes first, above the image. From 1024px
             it sits at the top of the text column, beside the image. */}
         <div className="grid gap-y-6 py-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-16 lg:gap-y-8 lg:py-12">
-          <div className="lg:col-start-2 lg:pt-2">
-            <Suspense fallback={<BackLink slug={work.slug} />}>
-              <BackLinkForOrigin slug={work.slug} />
+          <div className="empty:hidden lg:col-start-2 lg:pt-2">
+            <Suspense fallback={<BackLink />}>
+              <BackLinkForOrigin />
             </Suspense>
           </div>
 
