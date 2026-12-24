@@ -372,27 +372,15 @@
 
 /* ---------- Explore ---------- */
 
-.explore-plane {
-  --plane-w: 2000px;
-  width: var(--plane-w);
-  height: calc(var(--plane-w) * 2 / 3);
-  background-image: radial-gradient(
-    circle,
-    rgb(26 27 31 / 0.16) 1px,
-    transparent 1.5px
-  );
-  background-size: 72px 72px;
-  will-change: transform;
-}
-@media (min-width: 48rem) {
-  .explore-plane {
-    --plane-w: 2900px;
-  }
-}
-@media (min-width: 80rem) {
-  .explore-plane {
-    --plane-w: 3600px;
-  }
+/* The one dark surface on the site, so the works on the sphere glow. */
+.explore-stage {
+  background:
+    radial-gradient(
+      ellipse 55% 60% at 50% 50%,
+      rgb(255 255 255 / 0.06),
+      transparent 70%
+    ),
+    #0c0d0f;
 }
 
 /* ---------- Reduced motion ---------- */

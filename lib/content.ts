@@ -53,11 +53,9 @@ const artworkSchema = z.object({
   price: optionalText,
   exhibitions: z.array(exhibitionSchema).default([]),
   featured: z.boolean().default(false),
-  /* Position on the Explore wall. x and y are the centre of the image and w
-     is its width, all as percentages of the wall. */
+  /* Relative size of the work on the Explore sphere. Larger numbers make
+     bigger cards; only the spread between works matters. */
   explore: z.object({
-    x: z.number().min(0).max(100),
-    y: z.number().min(0).max(100),
     w: z.number().min(3).max(40),
   }),
 })

@@ -24,7 +24,7 @@
       }
     ],
     "featured": true,
-    "explore": { "x": 50, "y": 53, "w": 13 }
+    "explore": { "w": 13 }
   },
   {
     "slug": "call-of-the-void",
@@ -39,7 +39,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 11, "y": 22, "w": 10 }
+    "explore": { "w": 10 }
   },
   {
     "slug": "chaos-order",
@@ -54,7 +54,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 29, "y": 17, "w": 9 }
+    "explore": { "w": 9 }
   },
   {
     "slug": "hope-for-a-heaven-right-here",
@@ -69,7 +69,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 47, "y": 22, "w": 11 }
+    "explore": { "w": 11 }
   },
   {
     "slug": "solar",
@@ -84,7 +84,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 67, "y": 18, "w": 12 }
+    "explore": { "w": 12 }
   },
   {
     "slug": "untitled-2021-3",
@@ -99,7 +99,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 87, "y": 24, "w": 9 }
+    "explore": { "w": 9 }
   },
   {
     "slug": "equilibrium",
@@ -114,7 +114,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 13, "y": 54, "w": 10 }
+    "explore": { "w": 10 }
   },
   {
     "slug": "twilight-zone",
@@ -129,7 +129,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 31, "y": 50, "w": 11 }
+    "explore": { "w": 11 }
   },
   {
     "slug": "stormchaser",
@@ -144,7 +144,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 70, "y": 50, "w": 10 }
+    "explore": { "w": 10 }
   },
   {
     "slug": "untitled",
@@ -159,7 +159,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 88, "y": 56, "w": 10 }
+    "explore": { "w": 10 }
   },
   {
     "slug": "untitled-2021-1",
@@ -174,7 +174,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 24, "y": 83, "w": 9 }
+    "explore": { "w": 9 }
   },
   {
     "slug": "primal-element",
@@ -189,7 +189,7 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 44, "y": 84, "w": 10 }
+    "explore": { "w": 10 }
   },
   {
     "slug": "untitled-2021-2",
@@ -204,6 +204,6 @@
     "price": "",
     "exhibitions": [],
     "featured": false,
-    "explore": { "x": 64, "y": 82, "w": 9 }
+    "explore": { "w": 9 }
   }
 ]
