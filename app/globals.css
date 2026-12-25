@@ -372,27 +372,31 @@
 
 /* ---------- Explore ---------- */
 
-.explore-plane {
-  --plane-w: 2000px;
-  width: var(--plane-w);
-  height: calc(var(--plane-w) * 2 / 3);
+/* The dotted ground the bloom floats over. It never moves with the bloom. */
+@utility dot-grid {
+  background-color: var(--background);
   background-image: radial-gradient(
     circle,
     rgb(26 27 31 / 0.16) 1px,
     transparent 1.5px
   );
   background-size: 72px 72px;
-  will-change: transform;
+  background-position: center;
 }
-@media (min-width: 48rem) {
-  .explore-plane {
-    --plane-w: 2900px;
-  }
-}
-@media (min-width: 80rem) {
-  .explore-plane {
-    --plane-w: 3600px;
-  }
+
+/* The small white information bars and buttons that sit over the bloom
+   and entered works. */
+@utility info-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  background: var(--background);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 /* ---------- Reduced motion ---------- */
