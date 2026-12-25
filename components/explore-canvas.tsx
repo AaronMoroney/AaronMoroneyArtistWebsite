@@ -26,7 +26,7 @@ const MAX_PITCH = 1.45
 
 /* The camera sits this many bloom radii from the centre. Below 1 it is
    inside the bloom, among the works. */
-const START_DISTANCE = 3.4
+const START_DISTANCE = 2.7
 const MIN_DISTANCE = 0.35
 const MAX_DISTANCE = 6
 /* Lens strength: a card at the centre of the bloom is drawn at
