@@ -7,8 +7,8 @@ import { useSearchParams } from "next/navigation"
  * Remembers that an artwork page was reached from the Explore bloom.
  *
  * Links from the bloom add ?from=explore. While that is present, the link
- * back to the list is hidden, since the bloom's own bar takes its place, and
- * the previous / next links keep the marker.
+ * back leads to the bloom, facing this work, rather than to the list, and the
+ * previous / next links keep the marker.
  */
 
 type Sibling = { slug: string; title: string }
@@ -24,17 +24,19 @@ function useFromExplore() {
   return useSearchParams().get("from") === "explore"
 }
 
-export function BackLink({ fromExplore = false }: { fromExplore?: boolean }) {
-  /* Works entered from the bloom have their way back in the bar at the
-     bottom of the screen (BloomControls). */
-  if (fromExplore) return null
-
+export function BackLink({
+  slug,
+  fromExplore = false,
+}: {
+  slug: string
+  fromExplore?: boolean
+}) {
   return (
     <Link
-      href="/artworks"
+      href={fromExplore ? `/explore?work=${slug}` : "/artworks"}
       className={`${quietLink} text-muted-foreground hover:text-foreground`}
     >
-      ← All artworks
+      {fromExplore ? "← Back to explore" : "← All artworks"}
     </Link>
   )
 }
@@ -69,8 +71,8 @@ export function SiblingLinks({
 /* These two read the address bar, so the page wraps them in <Suspense> with
    the plain versions above as the fallback. */
 
-export function BackLinkForOrigin() {
-  return <BackLink fromExplore={useFromExplore()} />
+export function BackLinkForOrigin({ slug }: { slug: string }) {
+  return <BackLink slug={slug} fromExplore={useFromExplore()} />
 }
 
 export function SiblingLinksForOrigin({
